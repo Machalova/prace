@@ -103,32 +103,100 @@
     <div class="file-list" id="fileList"></div>
   </div>
 
-  <script>
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import {
+      getStorage,
+      ref,
+      uploadBytes,
+      getDownloadURL,
+      listAll
+    } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js';
+
+    // Firebase config
+    // Tohle je cloud storage.
+    // Soubory tam zůstanou a otevřeš je z jiného zařízení.
+    // Stačí vytvořit Firebase projekt a doplnit údaje níže.
+
+    const firebaseConfig = {
+      apiKey: 'DOPLN_API_KEY',
+      authDomain: 'DOPLN.firebaseapp.com',
+      projectId: 'DOPLN',
+      storageBucket: 'DOPLN.appspot.com',
+      messagingSenderId: '123456789',
+      appId: 'APP_ID'
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const storage = getStorage(app);
+
     const fileInput = document.getElementById('fileInput');
     const fileList = document.getElementById('fileList');
     const successMsg = document.getElementById('successMsg');
+    const uploadBox = document.querySelector('.upload-box');
 
     let storedFiles = [];
 
-    fileInput.addEventListener('change', handleFiles);
+    fileInput.addEventListener('change', e => {
+      processFiles(Array.from(e.target.files));
+    });
 
-    function handleFiles(e) {
-      const files = Array.from(e.target.files);
+    uploadBox.addEventListener('dragover', e => {
+      e.preventDefault();
+      uploadBox.style.background = '#eaeaea';
+    });
 
-      files.forEach(file => {
-        const reader = new FileReader();
+    uploadBox.addEventListener('dragleave', () => {
+      uploadBox.style.background = '#fafafa';
+    });
 
-        reader.onload = function(event) {
-          storedFiles.push({
-            name: file.name,
-            content: event.target.result
-          });
+    uploadBox.addEventListener('drop', e => {
+      e.preventDefault();
+      uploadBox.style.background = '#fafafa';
 
-          renderFiles();
-        };
+      const files = Array.from(e.dataTransfer.files);
+      processFiles(files);
+    });
 
-        reader.readAsText(file);
-      });
+    async function processFiles(files) {
+      for (const file of files) {
+        const storageRef = ref(storage, 'uploads/' + file.name);
+
+        await uploadBytes(storageRef, file);
+
+        const url = await getDownloadURL(storageRef);
+
+        storedFiles.push({
+          name: file.name,
+          url
+        });
+
+        renderFiles();
+      }
+
+      successMsg.textContent = 'Soubory byly nahrány do cloudu.';
+
+      setTimeout(() => {
+        successMsg.textContent = '';
+      }, 3000);
+    }
+
+    async function loadFiles() {
+      const listRef = ref(storage, 'uploads');
+      const result = await listAll(listRef);
+
+      storedFiles = [];
+
+      for (const item of result.items) {
+        const url = await getDownloadURL(item);
+
+        storedFiles.push({
+          name: item.name,
+          url
+        });
+      }
+
+      renderFiles();
     }
 
     function renderFiles() {
@@ -144,8 +212,13 @@
           </div>
 
           <div class="buttons">
-            <button class="copy-btn" onclick="copyFile(${index})">Kopírovat obsah</button>
-            <button class="download-btn" onclick="downloadFile(${index})">Stáhnout</button>
+            <button class="copy-btn" onclick="copyLink(${index})">
+              Kopírovat link
+            </button>
+
+            <button class="download-btn" onclick="window.open('${file.url}')">
+              Otevřít
+            </button>
           </div>
         `;
 
@@ -153,32 +226,19 @@
       });
     }
 
-    async function copyFile(index) {
-      try {
-        await navigator.clipboard.writeText(storedFiles[index].content);
-        successMsg.textContent = 'Obsah souboru zkopírován.';
+    window.copyLink = async function(index) {
+      await navigator.clipboard.writeText(storedFiles[index].url);
 
-        setTimeout(() => {
-          successMsg.textContent = '';
-        }, 2000);
-      } catch (err) {
-        alert('Nepodařilo se zkopírovat obsah.');
-      }
+      successMsg.textContent = 'Link zkopírován.';
+
+      setTimeout(() => {
+        successMsg.textContent = '';
+      }, 2000);
     }
 
-    function downloadFile(index) {
-      const file = storedFiles[index];
-
-      const blob = new Blob([file.content], { type: 'text/plain' });
-      const url = URL.createObjectURL(blob);
-
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      a.click();
-
-      URL.revokeObjectURL(url);
-    }
+    loadFiles();
   </script>
 </body>
 </html>
+
+
